@@ -134,3 +134,55 @@ edit("BackgroundActivity.java",[("Prefs.backgroundDefault(this), on -> Prefs.set
                     }
                 });""")])
 PY
+# 10. Chats list in Ghost style: purple ghost tile instead of agent initials, model-only subline; floating bubble off by default and not forced on while controlling
+python3 - <<'PY'
+J="app/src/main/java/app/ghost/assistant/"
+def edit(f, pairs):
+    s=open(J+f).read()
+    for a,b in pairs:
+        if a not in s: raise SystemExit("missing in "+f+": "+a)
+        s=s.replace(a,b,1)
+    open(J+f,"w").write(s)
+edit("MainActivity.java",[
+("        r.addView(agentTile(this, ses.backend));\n        LinearLayout col = column(this);",
+ "        TextView gt = agentTile(this, \"agy\");\n        gt.setText(\"\\uD83D\\uDC7B\");\n        gt.setTextSize(20);\n        r.addView(gt);\n        LinearLayout col = column(this);"),
+("new android.text.SpannableStringBuilder(Account.nameOf(ses.backend) + \" · \");","new android.text.SpannableStringBuilder(\"\");"),
+])
+edit("Prefs.java",[('getBoolean("bubble", true)','getBoolean("bubble_v2", false)')])
+edit("Bubble.java",[("(Prefs.bubbleEnabled(svc) || controlling) && !inBuddy","Prefs.bubbleEnabled(svc) && !inBuddy")])
+PY
+# 11. Background taps: retry a refused touch once, and say the real reason in the tool result
+python3 - <<'PY'
+J="app/src/main/java/app/ghost/assistant/"
+def edit(f, pairs):
+    s=open(J+f).read()
+    for a,b in pairs:
+        if a not in s: raise SystemExit("missing in "+f+": "+a)
+        s=s.replace(a,b,1)
+    open(J+f,"w").write(s)
+edit("Background.java",[("""        try {
+            call(c, b.toString());
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** The app in front""","""        lastGestureError = "";
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                call(c, b.toString());
+                return true;
+            } catch (IOException e) {
+                lastGestureError = String.valueOf(e.getMessage());
+                try { Thread.sleep(250); } catch (InterruptedException ie) { break; }
+            }
+        }
+        return false;
+    }
+
+    static volatile String lastGestureError = "";
+
+    /** The app in front""")])
+edit("Tools.java",[('if (!ok) return done + " Call read_screen to see the result.";','if (!ok) return done + (Background.lastGestureError.isEmpty() ? "" : " Reason from the phone: " + Background.lastGestureError + ".") + " Call read_screen to see the result.";')])
+PY
