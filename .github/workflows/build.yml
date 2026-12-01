@@ -1,0 +1,52 @@
+name: Build Ghost
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: kit
+      - name: Fetch original source (pinned)
+        run: |
+          git clone https://github.com/ghorbelhamdi/buddy-android src
+          cd src && git checkout b045c063babf41b8d7ec176118e1de121f9eb4c6 && git submodule update --init --recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Rebrand
+        working-directory: src
+        run: |
+          git config user.email ci@example.com && git config user.name ci
+          bash ../kit/rebrand.sh
+      - name: Native libs
+        working-directory: src
+        env:
+          NDK_VERSION: 27.2.12479018
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" >/dev/null
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION" native/build.sh
+      - name: Build
+        working-directory: src
+        env:
+          BUDDY_KEYSTORE: ${{ github.workspace }}/ghost.jks
+          BUDDY_KEYSTORE_PASSWORD: ${{ secrets.GHOST_KS_PASS }}
+          BUDDY_KEY_ALIAS: ghost
+          KS_B64: ${{ secrets.GHOST_KS_B64 }}
+        run: |
+          echo "$KS_B64" | base64 -d > "$GITHUB_WORKSPACE/ghost.jks"
+          ./gradlew --no-daemon assembleFdroidRelease
+      - name: Collect
+        run: |
+          mkdir dist
+          cp $(find src/app/build/outputs/apk/fdroid/release -name '*.apk' | head -1) dist/ghost.apk
+          (cd src && zip -qr ../dist/ghost-source.zip . -x '.git/*' 'app/build/*' '.gradle/*' 'build/*')
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "ghost-${{ github.run_number }}" dist/ghost.apk dist/ghost-source.zip --title "Ghost ${{ github.run_number }}" --notes "Ghost, based on Buddy (Apache-2.0)" --repo "${{ github.repository }}"
