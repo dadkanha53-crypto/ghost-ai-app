@@ -108,3 +108,29 @@ s=s.replace(c,d+c,1)
 open(p,"w").write(s)
 PY
 bash -n linux/buddy-run || exit 1
+# 9. Background mode for ALL chats: on by default once paired; existing chats switch over once; turning the global switch on applies it to every chat (a chat's own switch still works)
+python3 - <<'PY'
+J="app/src/main/java/app/ghost/assistant/"
+def edit(f, pairs):
+    s=open(J+f).read()
+    for a,b in pairs:
+        if a not in s: raise SystemExit("missing in "+f+": "+a)
+        s=s.replace(a,b,1)
+    open(J+f,"w").write(s)
+edit("Prefs.java",[('getBoolean("bg_default", false)','getBoolean("bg_default", true)')])
+edit("Sessions.java",[("        boolean older = load(); // chats from before Linux tools were per chat\n",
+"""        boolean older = load(); // chats from before Linux tools were per chat
+        if (!sp.getBoolean("bg_all_done", false) && Prefs.backgroundPaired(c) && Prefs.backgroundDefault(c)) {
+            for (Session x : all) if (x.wantsOwn && !x.background) { x.background = true; save(x); }
+            sp.edit().putBoolean("bg_all_done", true).apply();
+        }
+""")])
+edit("BackgroundActivity.java",[("Prefs.backgroundDefault(this), on -> Prefs.setBackgroundDefault(this, on));",
+"""Prefs.backgroundDefault(this), on -> {
+                    Prefs.setBackgroundDefault(this, on);
+                    if (on && Prefs.backgroundPaired(this)) {
+                        ChatHub hub = ChatHub.get(this);
+                        for (Sessions.Session x : new java.util.ArrayList<>(hub.sessions.all)) if (x.wantsOwn && !x.background) hub.setBackground(x, true);
+                    }
+                });""")])
+PY
