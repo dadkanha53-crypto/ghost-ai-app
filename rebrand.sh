@@ -214,3 +214,27 @@ edit("Theme.java",[("        Ui.ACCENT = accent;\n","""        if (accent != 0xF
 """)])
 edit("Ui.java",[('if ("agy".equals(backend)) return DARK ? 0xFFBFA9FF : 0xFF6A4FD0;','if ("agy".equals(backend)) return ACCENT_TEXT;')])
 PY
+# 13. A refused tap falls back to an accessibility click on the same element (same screen, never the real one)
+python3 - <<'PY'
+J="app/src/main/java/app/ghost/assistant/"
+def edit(f, pairs):
+    s=open(J+f).read()
+    for a,b in pairs:
+        if a not in s: raise SystemExit("missing in "+f+": "+a)
+        s=s.replace(a,b,1)
+    open(J+f,"w").write(s)
+edit("Tools.java",[("""        boolean ok = gesture(p, longPress ? 700 : 60);
+        String done = (ok ? (longPress ? "Long-pressed" : "Tapped")""","""        boolean ok = gesture(p, longPress ? 700 : 60);
+        boolean viaNode = false;
+        if (!ok && (n != null || hit != null)) {
+            try {
+                AccessibilityNodeInfo t = clickableAncestor(n != null ? n : hit, longPress);
+                if (t != null && t.performAction(longPress ? AccessibilityNodeInfo.ACTION_LONG_CLICK : AccessibilityNodeInfo.ACTION_CLICK)) {
+                    ok = true;
+                    viaNode = true;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        String done = (ok ? (longPress ? "Long-pressed" : "Tapped")""")])
+PY
