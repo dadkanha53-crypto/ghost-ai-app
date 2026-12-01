@@ -186,3 +186,31 @@ edit("Background.java",[("""        try {
     /** The app in front""")])
 edit("Tools.java",[('if (!ok) return done + " Call read_screen to see the result.";','if (!ok) return done + (Background.lastGestureError.isEmpty() ? "" : " Reason from the phone: " + Background.lastGestureError + ".") + " Call read_screen to see the result.";')])
 PY
+# 12. Theme: any accent the user picks recolours everything (surfaces and text tint with it); purple stays the default look
+python3 - <<'PY'
+J="app/src/main/java/app/ghost/assistant/"
+def edit(f, pairs):
+    s=open(J+f).read()
+    for a,b in pairs:
+        if a not in s: raise SystemExit("missing in "+f+": "+a)
+        s=s.replace(a,b,1)
+    open(J+f,"w").write(s)
+edit("Theme.java",[("        Ui.ACCENT = accent;\n","""        if (accent != 0xFFA78BFA) {
+            if (dark) {
+                set(blend(accent, 0xFF0E0E10, 0.07f), blend(accent, 0xFF0E0E10, 0.11f), blend(accent, 0xFF0E0E10, 0.19f), blend(accent, 0xFF0E0E10, 0.15f), blend(accent, 0xFF0E0E10, 0.04f));
+                Ui.TEXT = blend(accent, 0xFFF4F4F4, 0.05f);
+                Ui.TEXT2 = blend(accent, 0xFFCCCCCC, 0.08f);
+                Ui.MUTED = blend(accent, 0xFFA3A3A3, 0.10f);
+                Ui.USER = blend(accent, Ui.BG, 0.32f);
+            } else {
+                set(blend(accent, 0xFFFFFFFF, 0.07f), 0xFFFFFFFF, blend(accent, 0xFFFFFFFF, 0.14f), 0xFFFFFFFF, blend(accent, 0xFF111111, 0.12f));
+                Ui.TEXT = blend(accent, 0xFF1A1A1A, 0.10f);
+                Ui.TEXT2 = blend(accent, 0xFF444444, 0.12f);
+                Ui.MUTED = blend(accent, 0xFF6A6A6A, 0.14f);
+                Ui.USER = blend(accent, Ui.CARD, 0.22f);
+            }
+        }
+        Ui.ACCENT = accent;
+""")])
+edit("Ui.java",[('if ("agy".equals(backend)) return DARK ? 0xFFBFA9FF : 0xFF6A4FD0;','if ("agy".equals(backend)) return ACCENT_TEXT;')])
+PY
