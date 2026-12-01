@@ -452,3 +452,12 @@ b="""        if (base.contains("generativelanguage")) java.util.Collections.sort
 if a not in s: raise SystemExit("missing ask loop")
 open(p,"w").write(s.replace(a,b,1))
 PY
+# 18. Skill detail shows the whole SKILL.md (it only previewed the first 4,000 characters; the file was always stored and sent in full) with its size
+python3 - <<'PY'
+p="app/src/main/java/app/ghost/assistant/SkillsActivity.java"
+s=open(p).read()
+a='if (bodyText.length() > 4000) bodyText = bodyText.substring(0, 4000) + "…";'
+if a not in s: raise SystemExit("missing cap")
+s=s.replace(a,'int fullLen = bodyText.length();\n        if (bodyText.length() > 300000) bodyText = bodyText.substring(0, 300000) + "…";\n        c.addView(text(this, "Full skill saved: " + fullLen + " characters (" + Math.max(1, fullLen / 1024) + " KB). Everything below is the whole file.", 12, MUTED), gap(6));',1)
+open(p,"w").write(s)
+PY
