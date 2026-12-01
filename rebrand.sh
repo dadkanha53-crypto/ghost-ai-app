@@ -238,3 +238,47 @@ edit("Tools.java",[("""        boolean ok = gesture(p, longPress ? 700 : 60);
         }
         String done = (ok ? (longPress ? "Long-pressed" : "Tapped")""")])
 PY
+# 14. Approvals never take over the screen: a notification plus the card inside the chat; plain-language labels
+python3 - <<'PY'
+J="app/src/main/java/app/ghost/assistant/"
+def edit(f, pairs):
+    s=open(J+f).read()
+    for a,b in pairs:
+        if a not in s: raise SystemExit("missing in "+f+": "+a)
+        s=s.replace(a,b,1)
+    open(J+f,"w").write(s)
+edit("Bubble.java",[
+("Prefs.hadReply(svc))) expand(); // (the chat list shows it too: issue #73)","Prefs.hadReply(svc))) postCardNotice(chat); // (the chat list shows it too: issue #73)"),
+("                || (pendingConfirm != null && !cardListed)\n",""),
+("        boolean show = !locked &&","        if (pendingConfirm == null) cancelCardNotice();\n        boolean show = !locked &&"),
+("    /** Shows the card, or queues it while another one waits for the user. */","""    private void postCardNotice(String chat) {
+        try {
+            android.app.NotificationManager nm = svc.getSystemService(android.app.NotificationManager.class);
+            nm.createNotificationChannel(new android.app.NotificationChannel("ghost_ask", "Needs your OK", android.app.NotificationManager.IMPORTANCE_HIGH));
+            android.content.Intent i = chat == null ? new android.content.Intent(svc, MainActivity.class)
+                    : new android.content.Intent(svc, ChatActivity.class).putExtra("id", chat);
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            nm.notify("ghost_ask", 1, new android.app.Notification.Builder(svc, "ghost_ask")
+                    .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                    .setContentTitle("Ghost needs your OK")
+                    .setContentText("Tap to see what it wants to do. Nothing happens until you say yes.")
+                    .setAutoCancel(true)
+                    .setContentIntent(android.app.PendingIntent.getActivity(svc, 21, i, android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT))
+                    .build());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void cancelCardNotice() {
+        try {
+            svc.getSystemService(android.app.NotificationManager.class).cancel("ghost_ask", 1);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Shows the card, or queues it while another one waits for the user. */"""),
+])
+s=open("app/src/main/res/values/strings.xml").read()
+s=s.replace(">Linux tools<",">Power tools<").replace("Turn on Linux tools?","Turn on Power tools?").replace("Linux tools in new chats","Power tools in new chats").replace(">Sessions<",">Activity<").replace(">Approvals<",">Ask me first<")
+open("app/src/main/res/values/strings.xml","w").write(s)
+PY
