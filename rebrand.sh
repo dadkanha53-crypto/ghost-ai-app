@@ -82,3 +82,29 @@ edit("SetupActivity.java",[
  ('String engineNote = getString("claude".equals(engine)','String engineNote = "gemini".equals(engine) ? "Google Gemini, with your own Google AI Studio key (add it under connections). Understands Hindi, English and mixed speech. Your voice is sent to Google when you stop talking." : getString("claude".equals(engine)'),
 ])
 PY
+# 8. Antigravity: a model it lists but then rejects ("invalid model selection", e.g. a tier the plan lacks): retry once on its default model
+python3 - <<'PY'
+p="linux/buddy-run"; s=open(p).read()
+a='''          jq -cn --arg s "$SID" --arg e "$(cat "$S/agy-error")" \\
+            '{type:"result", subtype:"error", is_error:true, result:("Antigravity: " + $e), buddy_session:$s}' | post
+'''
+b='''          if ! { [ -n "${MODEL:-}" ] && [ -z "${AGY_RETRIED:-}" ] && grep -q -i 'invalid model selection' "$S/agy-error"; }; then
+          jq -cn --arg s "$SID" --arg e "$(cat "$S/agy-error")" \\
+            '{type:"result", subtype:"error", is_error:true, result:("Antigravity: " + $e), buddy_session:$s}' | post
+          fi
+'''
+if a not in s: raise SystemExit("missing agy error block")
+s=s.replace(a,b,1)
+c='''    # a failed turn (quota reached, …) is already in the chat from its result; agy also exits non-zero and prints'''
+d='''    if [ -n "${MODEL:-}" ] && grep -q -i 'invalid model selection' "$S/agy-error" 2>/dev/null; then
+      event buddy_step "That model isn't available on this Antigravity account, so Ghost used Antigravity's default model instead."
+      MODEL=""; EFFORT=""; AGY_RETRIED=1
+      ended run_agy | stream_agy
+      status=${PIPESTATUS[0]}
+    fi
+'''
+if c not in s: raise SystemExit("missing agy anchor")
+s=s.replace(c,d+c,1)
+open(p,"w").write(s)
+PY
+bash -n linux/buddy-run || exit 1
