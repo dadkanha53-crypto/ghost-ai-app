@@ -57,3 +57,28 @@ Ghost
 Based on Buddy (https://github.com/ghorbelhamdi/buddy-android), Copyright its contributors, licensed under the Apache License 2.0 (see LICENSE).
 Modified: renamed to Ghost (package, name, icon), self-updater disabled, agent prompts tuned for fewer screen reads.
 TXT
+
+# 7. Gemini voice input (own Google AI Studio key from Settings > connections)
+cp "$(dirname "$0")/GeminiDictation.java" $J/GeminiDictation.java
+python3 - <<'PY'
+J="app/src/main/java/app/ghost/assistant/"
+def edit(f, pairs):
+    s=open(J+f).read()
+    for a,b in pairs:
+        if a not in s: raise SystemExit("missing in "+f+": "+a)
+        s=s.replace(a,b,1)
+    open(J+f,"w").write(s)
+edit("Voice.java",[
+ ("current != null || ClaudeDictation.active() || CodexDictation.active()","current != null || ClaudeDictation.active() || CodexDictation.active() || GeminiDictation.active()"),
+ ('        if ("chatgpt".equals(Prefs.voiceEngine(c))) return unwatchOnError(l, CodexDictation.listen(c, l));',
+  '        if ("chatgpt".equals(Prefs.voiceEngine(c))) return unwatchOnError(l, CodexDictation.listen(c, l));\n        if ("gemini".equals(Prefs.voiceEngine(c))) return unwatchOnError(l, GeminiDictation.listen(c, l));'),
+ ("        if (CodexDictation.active()) {\n            CodexDictation.finish();\n            return;\n        }",
+  "        if (CodexDictation.active()) {\n            CodexDictation.finish();\n            return;\n        }\n        if (GeminiDictation.active()) {\n            GeminiDictation.finish();\n            return;\n        }"),
+ ("        if (CodexDictation.active()) {\n            CodexDictation.cancel();\n            return;\n        }",
+  "        if (CodexDictation.active()) {\n            CodexDictation.cancel();\n            return;\n        }\n        if (GeminiDictation.active()) {\n            GeminiDictation.cancel();\n            return;\n        }"),
+])
+edit("SetupActivity.java",[
+ ('{"chatgpt", "ChatGPT"}},\n                engine, false, v -> {','{"chatgpt", "ChatGPT"}, {"gemini", "Gemini"}},\n                engine, false, v -> {'),
+ ('String engineNote = getString("claude".equals(engine)','String engineNote = "gemini".equals(engine) ? "Google Gemini, with your own Google AI Studio key (add it under connections). Understands Hindi, English and mixed speech. Your voice is sent to Google when you stop talking." : getString("claude".equals(engine)'),
+])
+PY
