@@ -461,3 +461,26 @@ if a not in s: raise SystemExit("missing cap")
 s=s.replace(a,'int fullLen = bodyText.length();\n        if (bodyText.length() > 300000) bodyText = bodyText.substring(0, 300000) + "…";\n        c.addView(text(this, "Full skill saved: " + fullLen + " characters (" + Math.max(1, fullLen / 1024) + " KB). Everything below is the whole file.", 12, MUTED), gap(6));',1)
 open(p,"w").write(s)
 PY
+# 19. Big skills: the message goes to the agent as one command-line argument, so a 57 KB skill pasted into it can break the run on the phone. Over 12,000 characters, point the agent at the skill file instead. New chats are titled "New chat" (no agent name).
+python3 - <<'PY'
+J="app/src/main/java/app/ghost/assistant/"
+p=J+"Skills.java"
+s=open(p).read()
+a='        return "Use the skill \\"" + s.name + "\\" for this. Its instructions (from "'
+if a not in s: raise SystemExit("missing prompt")
+b='''        if (body.length() > 12000) return "Use the skill \\"" + s.name + "\\" for this. It is long, so first read all of its instructions "
+                + "from the file /root/.agents/skills/" + s.name + "/SKILL.md (other files it mentions are next to it), then follow them "
+                + "fully, step by step, without skipping sections.\\n\\n---\\n\\n" + (rest.isEmpty() ? "Go ahead." : "User message: " + rest);
+'''
+s=s.replace(a,b+a,1)
+open(p,"w").write(s)
+r="app/src/main/res/values/strings.xml"
+t=open(r).read()
+for x,y in [('<string name="session_new_chat">New %1$s chat</string>','<string name="session_new_chat">New chat</string>'),
+ ('<string name="chat_empty_hint">New %1$s chat. Ask it','<string name="chat_empty_hint">New chat. Ask it'),
+ ('<string name="chat_empty_hint_dev">New %1$s chat with','<string name="chat_empty_hint_dev">New chat with'),
+ ('<string name="bubble_empty_chat">New %1$s chat.','<string name="bubble_empty_chat">New chat.')]:
+    if x not in t: raise SystemExit("missing "+x)
+    t=t.replace(x,y,1)
+open(r,"w").write(t)
+PY
