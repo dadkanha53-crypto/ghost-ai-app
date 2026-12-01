@@ -9,9 +9,9 @@ done
 grep -rlE 'app\.buddy\.assistant|app_buddy_assistant|app/buddy/assistant' . --exclude-dir=.git --exclude=rebrand.sh --exclude-dir=.github \
   | xargs sed -i -e 's/app\.buddy\.assistant/app.ghost.assistant/g' -e 's/app_buddy_assistant/app_ghost_assistant/g' -e 's#app/buddy/assistant#app/ghost/assistant#g'
 # 2. visible name: the word Buddy (not class names, not BUDDY_ protocol markers)
-find app/src/main/res -name '*.xml' | xargs sed -i -E 's/\bBuddy\b/Ghost/g'
+find app/src/main/res -name '*.xml' | xargs perl -pi -e 's/Buddy(?![A-Z])/Ghost/g'
 find app/src -name '*.java' | xargs sed -i -E 's/"([^"\\]*)\bBuddy\b/"\1Ghost/g; s/\bBuddy\b([ ,.:;!?'"'"'])/Ghost\1/g' || true
-sed -i -E 's/\bBuddy\b/Ghost/g' linux/system-prompt.md linux/lite-prompt.md linux/browser-prompt.md linux/AGENTS.md 2>/dev/null || true
+perl -pi -e 's/Buddy(?![A-Z])/Ghost/g' docs/GUIDE.md linux/system-prompt.md linux/lite-prompt.md linux/browser-prompt.md linux/AGENTS.md 2>/dev/null || true
 sed -i 's#<string name="service_label">Ghost assistant#<string name="service_label">Ghost assistant#' app/src/main/res/values/strings.xml
 # 3. no self-updater pointing at the original project: use the store-style build (Flavor.FDROID = true)
 sed -i 's/FDROID = false/FDROID = true/' app/src/github/java/app/ghost/assistant/Flavor.java
@@ -26,30 +26,31 @@ p='linux/lite-prompt.md'; s=open(p).read()
 s=s.replace("Before acting on the screen, call phone_read_screen, and again after every action:","SPEED: think in one short line; chain obvious steps in one do_steps call and read the screen only when you need fresh ids or to verify. Before acting on the screen, call phone_read_screen when you need ids:")
 open(p,'w').write(s)
 PY
-# 5. icon: white ghost on dark
-cat > app/src/main/res/drawable/ic_launcher_foreground.xml <<'XML'
-<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFF4F4FF" android:pathData="M54,26c-11,0 -20,9 -20,20v30c0,1.6 1.8,2.5 3,1.4l5,-4.4l5.5,4.8c0.9,0.8 2.2,0.8 3.1,0l5.4,-4.7l5.4,4.7c0.9,0.8 2.2,0.8 3.1,0l5.5,-4.8l5,4.4c1.2,1.1 3,0.2 3,-1.4V46C74,35 65,26 54,26z"/>
-    <path android:fillColor="#FF1B1B2F" android:pathData="M45,47m-4,0a4,5.5 0,1 1,8 0a4,5.5 0,1 1,-8 0M63,47m-4,0a4,5.5 0,1 1,8 0a4,5.5 0,1 1,-8 0"/>
-    <path android:fillColor="#FF1B1B2F" android:pathData="M50,58h8c0,3 -1.8,5 -4,5s-4,-2 -4,-5z"/>
-</vector>
-XML
-cat > app/src/main/res/drawable/ic_launcher_background.xml <<'XML'
-<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FF1B1B2F" android:pathData="M0,0h108v108h-108z"/>
-</vector>
-XML
-cat > app/src/main/res/drawable/ic_launcher_monochrome.xml <<'XML'
-<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FF000000" android:pathData="M54,26c-11,0 -20,9 -20,20v30c0,1.6 1.8,2.5 3,1.4l5,-4.4l5.5,4.8c0.9,0.8 2.2,0.8 3.1,0l5.4,-4.7l5.4,4.7c0.9,0.8 2.2,0.8 3.1,0l5.5,-4.8l5,4.4c1.2,1.1 3,0.2 3,-1.4V46C74,35 65,26 54,26z"/>
-</vector>
-XML
+# 5. visuals: ghost mascot, launcher icon, soft purple palette
+python3 "$(dirname "$0")/ghostart.py" app/src/main/res
+J=app/src/main/java/app/ghost/assistant
+python3 - <<'PY'
+import re
+J="app/src/main/java/app/ghost/assistant/"
+def edit(f, pairs):
+    s=open(J+f).read()
+    for a,b in pairs:
+        if a not in s: raise SystemExit("missing in "+f+": "+a)
+        s=s.replace(a,b)
+    open(J+f,"w").write(s)
+edit("Theme.java",[
+ ('{"#D97757", "Coral"}','{"#A78BFA", "Ghost"}'),
+ ("set(0xFF121110, 0xFF1D1B19, 0xFF2A2724, 0xFF24221F, 0xFF0F0E0D)","set(0xFF14111C, 0xFF1E1A2A, 0xFF2B2640, 0xFF251F36, 0xFF0F0C16)"),
+ ("set(0xFFF6F2EC, 0xFFFFFFFF, 0xFFEEE7DE, 0xFFFFFFFF, 0xFF24211E)","set(0xFFF5F0FF, 0xFFFFFFFF, 0xFFEBE3FF, 0xFFFFFFFF, 0xFF241B3D)"),
+ ("Ui.TEXT = 0xFFF3EFE8;","Ui.TEXT = 0xFFF4F0FF;"),("Ui.TEXT2 = 0xFFC9C3B9;","Ui.TEXT2 = 0xFFCFC8E6;"),("Ui.MUTED = 0xFFA39D93;","Ui.MUTED = 0xFFA79FC4;"),
+ ("Ui.TEXT = 0xFF1F1B17;","Ui.TEXT = 0xFF1F1830;"),("Ui.TEXT2 = 0xFF4A443D;","Ui.TEXT2 = 0xFF4A4262;"),("Ui.MUTED = 0xFF6B635A;","Ui.MUTED = 0xFF6B6388;"),
+ ("luminance(accent) > 0.45 ? 0xFF1A1714 : 0xFFFFFFFF","luminance(accent) > 0.3 ? 0xFF1E1236 : 0xFFFFFFFF"),
+])
+for f in ["Ui.java","Prefs.java","TermColors.java","SetupActivity.java","Theme.java"]:
+    s=open(J+f).read().replace("D97757","A78BFA"); open(J+f,"w").write(s)
+edit("Ui.java",[("USER = 0xFF4A3A2E","USER = 0xFF3B2F5C"),("BG = 0xFF121110, CARD = 0xFF1D1B19, CARD2 = 0xFF2A2724","BG = 0xFF14111C, CARD = 0xFF1E1A2A, CARD2 = 0xFF2B2640")])
+s=open("app/src/main/res/values/strings.xml").read().replace('<string name="prefs_accent_coral">Coral</string>','<string name="prefs_accent_coral">Ghost</string>'); open("app/src/main/res/values/strings.xml","w").write(s)
+PY
 # 6. Apache-2.0 attribution
 cat > NOTICE <<'TXT'
 Ghost
