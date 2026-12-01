@@ -436,3 +436,19 @@ a="    private static final int PICK = 41;"
 if a not in s: raise SystemExit("missing PICK")
 open(p,"w").write(s.replace(a,a+"\n    private static final int PICK_TREE = 42;",1))
 PY
+# 17. Service check: Google still lists retired models (404 "no longer available"); try the newest flash models first and up to 6 candidates
+python3 - <<'PY'
+J="app/src/main/java/app/ghost/assistant/"
+p=J+"Providers.java"
+s=open(p).read()
+a="""        for (int i = 0; i < Math.min(2, chat.size()); i++) {
+            String m = chat.get(i);"""
+b="""        if (base.contains("generativelanguage")) java.util.Collections.sort(chat, (x, y) -> {
+            boolean fx = x.contains("flash") && !x.contains("lite"), fy = y.contains("flash") && !y.contains("lite");
+            return fx != fy ? (fx ? -1 : 1) : y.compareTo(x); // newest-looking name first
+        });
+        for (int i = 0; i < Math.min(6, chat.size()); i++) {
+            String m = chat.get(i);"""
+if a not in s: raise SystemExit("missing ask loop")
+open(p,"w").write(s.replace(a,b,1))
+PY
