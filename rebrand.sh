@@ -282,3 +282,157 @@ s=open("app/src/main/res/values/strings.xml").read()
 s=s.replace(">Linux tools<",">Power tools<").replace("Turn on Linux tools?","Turn on Power tools?").replace("Linux tools in new chats","Power tools in new chats").replace(">Sessions<",">Activity<").replace(">Approvals<",">Ask me first<")
 open("app/src/main/res/values/strings.xml","w").write(s)
 PY
+# 15. Skills: more shown in the / list, an always-visible "Add more skills" row, clearer words
+python3 - <<'PY'
+J="app/src/main/java/app/ghost/assistant/"
+def edit(f, pairs):
+    s=open(J+f).read()
+    for a,b in pairs:
+        if a not in s: raise SystemExit("missing in "+f+": "+a)
+        s=s.replace(a,b,1)
+    open(J+f,"w").write(s)
+edit("ChatActivity.java",[("if (!it[0].startsWith(q) || n >= 6) continue;","if (!it[0].startsWith(q) || n >= 12) continue;"),
+("        slashList.setVisibility(View.VISIBLE);\n    }\n\n    private void send() {","""        if (n > 0) {
+            TextView more = text(this, "+ Add more skills", 13, Ui.ACCENT_TEXT);
+            more.setPaddingRelative(dp(this, 10), dp(this, 8), dp(this, 10), dp(this, 8));
+            more.setOnClickListener(v -> startActivity(new android.content.Intent(this, SkillsActivity.class)));
+            slashList.addView(more, full());
+        }
+        slashList.setVisibility(View.VISIBLE);
+    }
+
+    private void send() {""")])
+s=open("app/src/main/res/values/strings.xml").read()
+s=s.replace(">Import<",">Add a skill (file)<").replace(">Write one<",">Write my own<").replace("No skill by that name. Tap to add skills.","No skill by that name. Tap to add more skills.")
+s=s.replace("Import takes a .zip or .skill file (as Claude exports skills) or a SKILL.md.","You can add as many skills as you like. Tap Add a skill and pick a .zip or .skill file, or a SKILL.md file.")
+open("app/src/main/res/values/strings.xml","w").write(s)
+PY
+# 16. Skills: add a whole folder at once (every skill inside it), and pick several files at once
+python3 - <<'PY'
+J="app/src/main/java/app/ghost/assistant/"
+def edit(f, pairs):
+    s=open(J+f).read()
+    for a,b in pairs:
+        if a not in s: raise SystemExit("missing in "+f+": "+a)
+        s=s.replace(a,b,1)
+    open(J+f,"w").write(s)
+edit("Skills.java",[("    private static byte[] readAll(InputStream in) throws Exception {","""    /** Every skill inside a picked folder (any depth up to 4): a sub-folder holding SKILL.md, or a .zip/.skill file. Returns the names added. */
+    static java.util.List<String> importTree(Context c, Uri tree) throws Exception {
+        java.util.List<String> added = new java.util.ArrayList<>();
+        String rootId = android.provider.DocumentsContract.getTreeDocumentId(tree);
+        walkTree(c, tree, rootId, "", 0, added);
+        return added;
+    }
+
+    private static java.util.List<String[]> kids(Context c, Uri tree, String docId) {
+        java.util.List<String[]> out = new java.util.ArrayList<>();
+        Uri q = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId);
+        try (android.database.Cursor cur = c.getContentResolver().query(q, new String[]{
+                android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null)) {
+            while (cur != null && cur.moveToNext()) out.add(new String[]{cur.getString(0), cur.getString(1), cur.getString(2)});
+        }
+        return out;
+    }
+
+    private static void walkTree(Context c, Uri tree, String docId, String name, int depth, java.util.List<String> added) throws Exception {
+        java.util.List<String[]> ks = kids(c, tree, docId);
+        boolean has = false;
+        for (String[] k : ks) if ("SKILL.md".equals(k[1])) has = true;
+        if (has) {
+            String slug = slug(name.isEmpty() ? "skill" : name);
+            String md = null;
+            for (String[] k : ks) if ("SKILL.md".equals(k[1])) {
+                try (InputStream in = c.getContentResolver().openInputStream(android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, k[0]))) {
+                    md = new String(readAll(in), StandardCharsets.UTF_8);
+                }
+            }
+            String[] fm = frontMatter(md);
+            if (!fm[0].isEmpty()) slug = slug(fm[0]);
+            if (slug.isEmpty()) slug = "skill";
+            File d = new File(dir(c), slug);
+            d.mkdirs();
+            copyTree(c, tree, docId, d, 0);
+            added.add(slug);
+            return;
+        }
+        for (String[] k : ks) {
+            boolean folder = android.provider.DocumentsContract.Document.MIME_TYPE_DIR.equals(k[2]);
+            if (folder && depth < 4) walkTree(c, tree, k[0], k[1], depth + 1, added);
+            else if (!folder && (k[1].endsWith(".zip") || k[1].endsWith(".skill"))) {
+                try {
+                    added.add(importUri(c, android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, k[0])));
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
+    private static void copyTree(Context c, Uri tree, String docId, File to, int depth) throws Exception {
+        if (depth > 5) return;
+        for (String[] k : kids(c, tree, docId)) {
+            File out = new File(to, k[1].replace("/", "_"));
+            if (android.provider.DocumentsContract.Document.MIME_TYPE_DIR.equals(k[2])) {
+                out.mkdirs();
+                copyTree(c, tree, k[0], out, depth + 1);
+            } else {
+                try (InputStream in = c.getContentResolver().openInputStream(android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, k[0]));
+                     FileOutputStream f = new FileOutputStream(out)) {
+                    if (in != null) f.write(readAll(in));
+                }
+            }
+        }
+    }
+
+    private static byte[] readAll(InputStream in) throws Exception {""")])
+edit("SkillsActivity.java",[
+("""        imp.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK));""",
+"""        imp.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true).setType("*/*"), PICK));
+        Button folder = button(this, "Add a whole folder", false);
+        folder.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_TREE));"""),
+("        body.addView(btns, gap(14));\n","""        body.addView(btns, gap(14));
+        body.addView(folder, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(this, 48)));
+        ((LinearLayout.LayoutParams) folder.getLayoutParams()).topMargin = dp(this, 8);
+"""),
+("""        if (req != PICK || res != RESULT_OK || data == null || data.getData() == null) return;
+        android.net.Uri uri = data.getData();
+        new Thread(() -> {
+            String msg;
+            try {
+                msg = getString(R.string.skills_added, Skills.importUri(this, uri));
+            } catch (Exception e) {
+                msg = e.getMessage();
+            }""","""        if ((req != PICK && req != PICK_TREE) || res != RESULT_OK || data == null) return;
+        final java.util.List<android.net.Uri> uris = new java.util.ArrayList<>();
+        if (data.getData() != null) uris.add(data.getData());
+        if (data.getClipData() != null) for (int i = 0; i < data.getClipData().getItemCount(); i++) uris.add(data.getClipData().getItemAt(i).getUri());
+        if (uris.isEmpty()) return;
+        final boolean tree = req == PICK_TREE;
+        new Thread(() -> {
+            String msg;
+            try {
+                java.util.List<String> names = new java.util.ArrayList<>();
+                if (tree) names.addAll(Skills.importTree(this, uris.get(0)));
+                else for (android.net.Uri u : new java.util.LinkedHashSet<>(uris)) {
+                    try {
+                        names.add(Skills.importUri(this, u));
+                    } catch (Exception one) {
+                        if (uris.size() == 1) throw one;
+                    }
+                }
+                msg = names.isEmpty() ? getString(R.string.skills_bad_file) : "Added " + names.size() + ": /" + android.text.TextUtils.join(", /", names);
+            } catch (Exception e) {
+                msg = e.getMessage();
+            }"""),
+])
+PY
+python3 - <<'PY'
+p="app/src/main/java/app/ghost/assistant/SkillsActivity.java"
+s=open(p).read()
+a="    private static final int PICK = 41;"
+if a not in s: raise SystemExit("missing PICK")
+open(p,"w").write(s.replace(a,a+"\n    private static final int PICK_TREE = 42;",1))
+PY
